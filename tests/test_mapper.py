@@ -686,3 +686,31 @@ class TestGrokVoice:
         skill = (pathlib.Path(SKILLS_DIR) / "speech-to-speech" / "SKILL.md").read_text()
         assert "grok-voice-3.0" in skill
         assert "xai" in skill
+
+
+def test_wait_reassurance_is_sent_as_written():
+    cfg = {"name": "A", "wait_reassurance": {"enabled": True, "interval_secs": 5}}
+    config = to_create_agent_request(cfg)["config"]
+    assert config["wait_reassurance"] == {"enabled": True, "interval_secs": 5}
+    assert "wait_reassurance" not in to_create_agent_request({"name": "A"})["config"]
+
+
+def test_a_custom_tools_run_settings_are_sent_when_set():
+    slow = {
+        "name": "check_availability",
+        "execution_mode": "async",
+        "cancellable": True,
+        "timeout_seconds": 20,
+    }
+    plain = {"name": "lookup", "execution_mode": None, "cancellable": ""}
+    cfg = {"name": "A", "custom_tools": [slow, plain]}
+    tools = {t["name"]: t for t in to_create_agent_request(cfg, tools_base_url="http://b")["config"]["tools"]}
+    assert tools["check_availability"]["execution_mode"] == "async"
+    assert tools["check_availability"]["cancellable"] is True
+    assert tools["check_availability"]["timeout_seconds"] == 20
+    assert not {"execution_mode", "cancellable", "timeout_seconds", "max_retries"} & tools["lookup"].keys()
+
+
+def test_flux_turns_rides_in_the_stt_block():
+    stt = {"provider": "deepgram", "model": "flux-general-en", "flux_turns": "smart_turn"}
+    assert to_create_agent_request({"name": "A", "stt": stt})["config"]["stt"] == stt

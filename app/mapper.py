@@ -57,7 +57,16 @@ _PASSTHROUGH = (
     # follows. Sent as written: TurnCall checks the graph, and its 422 names
     # the procedure and the step (`field_errors`).
     "procedures",
+    # A short line while the caller waits on a slow tool (turncall#505, #506).
+    # Sent as written: TurnCall 422s it on an S2S agent other than GPT-Live.
+    "wait_reassurance",
 )
+
+# A custom tool's own run settings, sent as written when set: a slow lookup
+# runs on while the caller talks (`execution_mode: "async"`), and the model may
+# drop it when the caller changes their mind (`cancellable`, turncall#504,
+# which TurnCall 422s unless the tool is async).
+_TOOL_PASSTHROUGH = ("execution_mode", "cancellable", "timeout_seconds", "max_retries")
 
 
 def _set(block: dict[str, Any] | None) -> dict[str, Any]:
@@ -185,6 +194,7 @@ def to_create_agent_request(
             "parameters_schema": t.get("parameters_schema")
             or {"type": "object", "properties": {}},
         }
+        tool.update(_set({k: t.get(k) for k in _TOOL_PASSTHROUGH}))
         url = resolved_tool_url(t, cfg, tools_base_url)
         if url:
             tool["webhook_url"] = url
