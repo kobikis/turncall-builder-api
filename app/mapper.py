@@ -57,7 +57,16 @@ _PASSTHROUGH = (
     # follows. Sent as written: TurnCall checks the graph, and its 422 names
     # the procedure and the step (`field_errors`).
     "procedures",
+    # A short line while the caller waits on a slow tool (turncall#505, #506).
+    # Sent as written: TurnCall 422s it on an S2S agent other than GPT-Live.
+    "wait_reassurance",
 )
+
+# A custom tool's own run settings, sent as written when set: a slow lookup
+# runs on while the caller talks (`execution_mode: "async"`), and the model may
+# drop it when the caller changes their mind (`cancellable`, turncall#504,
+# which TurnCall 422s unless the tool is async).
+_TOOL_PASSTHROUGH = ("execution_mode", "cancellable", "timeout_seconds", "max_retries")
 
 
 def _set(block: dict[str, Any] | None) -> dict[str, Any]:
@@ -65,6 +74,10 @@ def _set(block: dict[str, Any] | None) -> dict[str, Any]:
     the way to say that to TurnCall is to leave the key out — its schema
     reads absence as the default and rejects null. False and 0 are values."""
     return {k: v for k, v in (block or {}).items() if v is not None and v != ""}
+
+
+def _is_flux(stt: dict[str, Any]) -> bool:
+    return stt.get("provider", "deepgram") == "deepgram" and str(stt.get("model", "")).startswith("flux")
 
 
 def _tts_block(tts: dict[str, Any]) -> dict[str, Any]:
@@ -185,6 +198,7 @@ def to_create_agent_request(
             "parameters_schema": t.get("parameters_schema")
             or {"type": "object", "properties": {}},
         }
+        tool.update(_set({k: t.get(k) for k in _TOOL_PASSTHROUGH}))
         url = resolved_tool_url(t, cfg, tools_base_url)
         if url:
             tool["webhook_url"] = url
@@ -212,6 +226,11 @@ def to_create_agent_request(
     # sent, so every agent heard callers through Deepgram whatever the console
     # showed. An empty model is TurnCall's "the provider's own default".
     stt = _set(cfg.get("stt"))
+    if not _is_flux(stt):
+        # Turn-taking offers flux_turns only on a Flux model, but the choice
+        # stays in the draft when the model changes, and TurnCall 422s it
+        # anywhere else (turncall#503).
+        stt.pop("flux_turns", None)
     if stt:
         config["stt"] = stt
     config.update(_set({k: cfg.get(k) for k in _PASSTHROUGH}))
