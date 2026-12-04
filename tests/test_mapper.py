@@ -714,3 +714,10 @@ def test_a_custom_tools_run_settings_are_sent_when_set():
 def test_flux_turns_rides_in_the_stt_block():
     stt = {"provider": "deepgram", "model": "flux-general-en", "flux_turns": "smart_turn"}
     assert to_create_agent_request({"name": "A", "stt": stt})["config"]["stt"] == stt
+
+
+def test_flux_turns_is_dropped_once_the_model_is_not_flux():
+    # The choice stays in the draft when the model changes; TurnCall 422s it off Flux.
+    for stt in ({"provider": "deepgram", "model": "nova-3-general"}, {"provider": "openai", "model": "flux-x"}):
+        sent = to_create_agent_request({"name": "A", "stt": {**stt, "flux_turns": "smart_turn"}})
+        assert sent["config"]["stt"] == stt

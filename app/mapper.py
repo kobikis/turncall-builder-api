@@ -76,6 +76,10 @@ def _set(block: dict[str, Any] | None) -> dict[str, Any]:
     return {k: v for k, v in (block or {}).items() if v is not None and v != ""}
 
 
+def _is_flux(stt: dict[str, Any]) -> bool:
+    return stt.get("provider", "deepgram") == "deepgram" and str(stt.get("model", "")).startswith("flux")
+
+
 def _tts_block(tts: dict[str, Any]) -> dict[str, Any]:
     """TTS config with a provider-appropriate model so TurnCall doesn't leak a
     Deepgram model default into ElevenLabs/Cartesia/OpenAI. Everything else
@@ -222,6 +226,11 @@ def to_create_agent_request(
     # sent, so every agent heard callers through Deepgram whatever the console
     # showed. An empty model is TurnCall's "the provider's own default".
     stt = _set(cfg.get("stt"))
+    if not _is_flux(stt):
+        # Turn-taking offers flux_turns only on a Flux model, but the choice
+        # stays in the draft when the model changes, and TurnCall 422s it
+        # anywhere else (turncall#503).
+        stt.pop("flux_turns", None)
     if stt:
         config["stt"] = stt
     config.update(_set({k: cfg.get(k) for k in _PASSTHROUGH}))
